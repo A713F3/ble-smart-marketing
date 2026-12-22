@@ -73,6 +73,13 @@ def coupon_json(row):
             "offer": row["offer"], "created": row["created"]}
 
 
+def last_coupon_store(device):
+    with db() as conn:
+        row = conn.execute("SELECT store FROM coupons WHERE device = ? ORDER BY created DESC LIMIT 1",
+                           (device,)).fetchone()
+    return row["store"] if row else None
+
+
 def issue_coupon(device, store, now):
     """Yeni kupon verir ve 0 döner. Bekleme süresi dolmadıysa kalan saniyeyi döner."""
     with db() as conn:
@@ -127,7 +134,9 @@ def set_zone(dev, device, zone, now):
         events.appendleft({"time": now, "device": device[:6], "text": f"Çıkış: {STORES[dev['zone']]['name']}"})
     if zone:
         events.appendleft({"time": now, "device": device[:6], "text": f"Giriş: {STORES[zone]['name']}"})
-    dev.update(zone=zone, zone_since=now, coupon_status="waiting", retry_in=None)
+    # Son kupon bu mağazadansa, başka bir mağazanın kuponu alınana kadar yeni kupon yok.
+    status = "given" if zone and last_coupon_store(device) == zone else "waiting"
+    dev.update(zone=zone, zone_since=now, coupon_status=status, retry_in=None)
 
 
 def update(device, readings, now):

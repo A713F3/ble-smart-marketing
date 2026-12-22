@@ -22,7 +22,7 @@ Sağ Pi (pi-2) ──┘                  uygulaması                   └─�
 - **Uygulama:** Yalnızca bu UUID'leri tarar. Her beacon için son 5 saniyenin medyan RSSI'ını saniyede bir sunucuya gönderir. Telefon rastgele bir kimlikle tanınır, kişisel bilgi gönderilmez.
 - **Konum:** İki sinyalin farkından telefonun iki Pi arasındaki göreli yeri tahmin edilir: 0 Sol Pi'nin yanı, 1 Sağ Pi'nin yanı.
 - **Mağaza:** Bir Pi diğerinden en az 6 dB güçlüyse ve bu 3 saniye sürerse telefon o mağazada sayılır. Fark 6 dB'den azsa telefon bulunduğu mağazada kalır. -85 dBm'den zayıf sinyal sayılmaz.
-- **Kupon:** Mağazada 15 saniye kalınca kupon verilir. Aynı mağazadan yeni kupon için 30 saniye beklenir. Kuponlar uygulamadan temizlenebilir.
+- **Kupon:** Mağazada 15 saniye kalınca kupon verilir. Aynı mağazadan yeni kupon, ancak başka bir mağazanın kuponu alındıktan sonra gelir; mağazadan çıkıp geri dönmek yetmez. Ayrıca aynı mağazanın iki kuponu arasında en az 30 saniye olmalıdır. Kuponlar uygulamadan temizlenebilir; temizleyince kural sıfırlanır.
 
 Eşikler ve kampanyalar `server/server.py` dosyasının başında tanımlı.
 
