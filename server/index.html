@@ -16,6 +16,8 @@ h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:28px 0 10px;text-trans
 .dot span{position:absolute;top:22px;left:50%;transform:translateX(-50%);font-size:11px;white-space:nowrap}
 .dot.stale{opacity:.3}
 table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}th{font-weight:500;opacity:.6}
+.more{margin-top:8px;font:inherit;background:none;border:0;padding:4px 0;color:var(--sol);cursor:pointer}
+.more[hidden]{display:none}
 progress{width:120px;vertical-align:middle}
 .beacon{display:flex;gap:16px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}
 .beacon b{width:90px;font-size:22px;font-variant-numeric:tabular-nums}.beacon span{width:90px}
@@ -36,9 +38,11 @@ svg{flex:1;height:44px}polyline{fill:none;stroke:var(--sol);stroke-width:2;vecto
 
 <h2>Son kuponlar</h2>
 <table><thead><tr><th>Zaman</th><th>Cihaz</th><th>Mağaza</th><th>Kod</th><th>Kampanya</th></tr></thead><tbody id="coupons"></tbody></table>
+<button class="more" id="more-coupons" hidden></button>
 
 <h2>Hareketler</h2>
 <table><tbody id="events"></tbody></table>
+<button class="more" id="more-events" hidden></button>
 
 <h2>Beacon sinyalleri</h2>
 <div id="beacons"></div>
@@ -48,11 +52,20 @@ const $=id=>document.getElementById(id), label={sol:"Sol Pi",sag:"Sağ Pi",mac:"
 const time=t=>new Date(t*1000).toLocaleTimeString("tr-TR");
 const dbm=v=>v==null?"–":Math.round(v)+" dBm";
 function cells(tr,values){tr.replaceChildren(...values.map(v=>{const td=document.createElement("td");v instanceof Node?td.append(v):td.textContent=v;return td}))}
+// Uzun listeler önce 3 satır gösterir; buton ile tamamı açılır.
+const LIMIT=3, expanded={};
+for(const id of ["coupons","events"])$("more-"+id).onclick=()=>{expanded[id]=!expanded[id];if(last)render(last)};
+function limited(id,items){
+  const btn=$("more-"+id);btn.hidden=items.length<=LIMIT;
+  btn.textContent=expanded[id]?"Daha az göster":`Tümünü göster (${items.length})`;
+  return expanded[id]?items:items.slice(0,LIMIT)}
 function rows(tbody,items,fn,empty){
   if(!items.length){const tr=document.createElement("tr");cells(tr,[empty]);tr.className="muted";return tbody.replaceChildren(tr)}
   tbody.replaceChildren(...items.map(i=>{const tr=document.createElement("tr");cells(tr,fn(i));return tr}))}
 
+let last=null;
 function render(d){
+  last=d;
   $("z-sol").textContent=d.stores.sol.name;$("z-sag").textContent=d.stores.sag.name;
   const live=d.devices.filter(x=>x.age<10);
   $("status").textContent=live.length?`${live.length} cihaz bağlı`:"Bağlı cihaz yok";
@@ -70,8 +83,8 @@ function render(d){
     let stay="–";
     if(x.zone){if(x.coupon_status==="given")stay="Kupon verildi";else if(x.coupon_status==="cooldown")stay=`Yeni kupona ${Math.ceil(x.retry_in)} sn`;else{const p=document.createElement("progress");p.max=x.dwell_needed;p.value=x.dwell;stay=p}}
     return [x.device,x.zone_name||"Mağaza dışında",stay,dbm(x.rssi.sol),dbm(x.rssi.sag)]},"Henüz cihaz yok");
-  rows($("coupons"),d.coupons,c=>[time(c.created),c.device,c.store_name,c.code,c.offer],"Henüz kupon yok");
-  rows($("events"),d.events,e=>[time(e.time),e.device,e.text],"Henüz hareket yok");
+  rows($("coupons"),limited("coupons",d.coupons),c=>[time(c.created),c.device,c.store_name,c.code,c.offer],"Henüz kupon yok");
+  rows($("events"),limited("events",d.events),e=>[time(e.time),e.device,e.text],"Henüz hareket yok");
 
   for(const [n,b] of Object.entries(d.beacons)){
     let row=$("b-"+n);
