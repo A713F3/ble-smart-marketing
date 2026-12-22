@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>BLE Panel</title>
+<style>
+:root{color-scheme:light dark;--line:#8884;--sol:#0060df;--sag:#c2410c}
+body{font:15px system-ui;max-width:860px;margin:32px auto;padding:0 20px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:28px 0 10px;text-transform:uppercase;letter-spacing:.04em;opacity:.6}
+.muted{opacity:.6}
+.floor{position:relative;height:150px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.zone{position:absolute;top:0;bottom:0;width:50%;display:flex;align-items:flex-end;padding:8px 12px;box-sizing:border-box;font-weight:600;transition:background .3s}
+.zone.sol{left:0}.zone.sag{right:0;justify-content:flex-end}
+.zone.sol.on{background:color-mix(in srgb,var(--sol) 18%,transparent)}.zone.sag.on{background:color-mix(in srgb,var(--sag) 18%,transparent)}
+.pi{position:absolute;top:12px;font-size:12px;padding:3px 8px;border-radius:6px;color:#fff}
+.pi.sol{left:12px;background:var(--sol)}.pi.sag{right:12px;background:var(--sag)}
+.dot{position:absolute;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:currentColor;transition:left .8s}
+.dot span{position:absolute;top:22px;left:50%;transform:translateX(-50%);font-size:11px;white-space:nowrap}
+.dot.stale{opacity:.3}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}th{font-weight:500;opacity:.6}
+progress{width:120px;vertical-align:middle}
+.beacon{display:flex;gap:16px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}
+.beacon b{width:90px;font-size:22px;font-variant-numeric:tabular-nums}.beacon span{width:90px}
+svg{flex:1;height:44px}polyline{fill:none;stroke:var(--sol);stroke-width:2;vector-effect:non-scaling-stroke}
+.stale{opacity:.4}
+</style>
+<h1>BLE Panel</h1>
+<p class="muted" id="status">Bağlanıyor</p>
+
+<h2>Göreli konum</h2>
+<div class="floor" id="floor">
+  <div class="zone sol" id="z-sol"></div><div class="zone sag" id="z-sag"></div>
+  <div class="pi sol">Sol Pi</div><div class="pi sag">Sağ Pi</div>
+</div>
+
+<h2>Cihazlar</h2>
+<table><thead><tr><th>Cihaz</th><th>Mağaza</th><th>Kalış</th><th>Sol</th><th>Sağ</th></tr></thead><tbody id="devices"></tbody></table>
+
+<h2>Son kuponlar</h2>
+<table><thead><tr><th>Zaman</th><th>Cihaz</th><th>Mağaza</th><th>Kod</th><th>Kampanya</th></tr></thead><tbody id="coupons"></tbody></table>
+
+<h2>Hareketler</h2>
+<table><tbody id="events"></tbody></table>
+
+<h2>Beacon sinyalleri</h2>
+<div id="beacons"></div>
+
+<script>
+const $=id=>document.getElementById(id), label={sol:"Sol Pi",sag:"Sağ Pi",mac:"Mac (test)"};
+const time=t=>new Date(t*1000).toLocaleTimeString("tr-TR");
+const dbm=v=>v==null?"–":Math.round(v)+" dBm";
+function cells(tr,values){tr.replaceChildren(...values.map(v=>{const td=document.createElement("td");v instanceof Node?td.append(v):td.textContent=v;return td}))}
+function rows(tbody,items,fn,empty){
+  if(!items.length){const tr=document.createElement("tr");cells(tr,[empty]);tr.className="muted";return tbody.replaceChildren(tr)}
+  tbody.replaceChildren(...items.map(i=>{const tr=document.createElement("tr");cells(tr,fn(i));return tr}))}
+
+function render(d){
+  $("z-sol").textContent=d.stores.sol.name;$("z-sag").textContent=d.stores.sag.name;
+  const live=d.devices.filter(x=>x.age<10);
+  $("status").textContent=live.length?`${live.length} cihaz bağlı`:"Bağlı cihaz yok";
+  for(const z of ["sol","sag"])$("z-"+z).classList.toggle("on",live.some(x=>x.zone===z));
+
+  // Noktalar: cihaz başına bir tane
+  const floor=$("floor");floor.querySelectorAll(".dot").forEach(e=>e.remove());
+  for(const x of d.devices){
+    if(x.position==null||x.age>60)continue;
+    const dot=document.createElement("div"),name=document.createElement("span");
+    dot.className="dot"+(x.age>10?" stale":"");dot.style.left=`calc(30px + (100% - 60px) * ${x.position})`;
+    name.textContent=x.device;dot.append(name);floor.append(dot)}
+
+  rows($("devices"),d.devices,x=>{
+    let stay="–";
+    if(x.zone){if(x.coupon_status==="given")stay="Kupon verildi";else if(x.coupon_status==="cooldown")stay=`Yeni kupona ${Math.ceil(x.retry_in)} sn`;else{const p=document.createElement("progress");p.max=x.dwell_needed;p.value=x.dwell;stay=p}}
+    return [x.device,x.zone_name||"Mağaza dışında",stay,dbm(x.rssi.sol),dbm(x.rssi.sag)]},"Henüz cihaz yok");
+  rows($("coupons"),d.coupons,c=>[time(c.created),c.device,c.store_name,c.code,c.offer],"Henüz kupon yok");
+  rows($("events"),d.events,e=>[time(e.time),e.device,e.text],"Henüz hareket yok");
+
+  for(const [n,b] of Object.entries(d.beacons)){
+    let row=$("b-"+n);
+    if(!row){row=document.createElement("div");row.id="b-"+n;row.className="beacon";
+      row.innerHTML='<span></span><b></b><svg viewBox="0 0 59 70" preserveAspectRatio="none"><polyline/></svg>';
+      row.querySelector("span").textContent=label[n]||n;$("beacons").append(row)}
+    row.classList.toggle("stale",b.age>4);row.querySelector("b").textContent=Math.round(b.rssi.at(-1));
+    // Grafik aralığı: -100 (alt) ile -30 (üst) dBm
+    row.querySelector("polyline").setAttribute("points",b.rssi.map((v,i)=>`${i},${Math.min(70,Math.max(0,-30-v))}`).join(" "))}
+}
+async function tick(){
+  try{render(await(await fetch("api/state")).json())}catch{$("status").textContent="Sunucuya ulaşılamıyor"}
+  setTimeout(tick,1000)}
+tick();
+</script></html>

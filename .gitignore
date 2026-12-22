@@ -1,0 +1,7 @@
+build/
+xcuserdata/
+__pycache__/
+.DS_Store
+server/ble.db
+.impeccable/
+deploy/
